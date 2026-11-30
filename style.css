@@ -68,3 +68,31 @@ body {
 .loading { color: #555; }
 .error { color: #c00; }
 .empty { color: #555; font-style: italic; }
+
+.only-favorites {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+
+.card .fav {
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.card.favorite {
+  border-color: #e2a72a;
+}
+
+.card.favorite .fav {
+  background: #fff4d6;
+  border-color: #e2a72a;
+}
+
+.no-favorites { color: #555; font-style: italic; }

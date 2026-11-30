@@ -12,9 +12,32 @@ const state = {
   error: '',
   selectedId: null, // id персонажа, обраного для нотатки
   requestId: 0, // захист від «гонки» запитів
+  favorites: loadFavorites(), // масив id обраних персонажів
+  onlyFavorites: false, // показувати лише обрані з поточної сторінки
 };
 
 const app = document.getElementById('app');
+
+// Обрані зберігаються в localStorage під ключем favorites як JSON-масив id
+function loadFavorites() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('favorites'));
+    return Array.isArray(saved) ? saved.filter(Number.isInteger) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavorites() {
+  localStorage.setItem('favorites', JSON.stringify(state.favorites));
+}
+
+function toggleFavorite(id) {
+  state.favorites = state.favorites.includes(id)
+    ? state.favorites.filter((favId) => favId !== id)
+    : [...state.favorites, id];
+  saveFavorites();
+}
 
 function escapeHtml(text) {
   return String(text)
@@ -32,7 +55,11 @@ function render() {
       <input type="search" id="search" name="name" placeholder="Пошук за ім'ям"
              value="${escapeHtml(state.query)}">
       <button type="submit">Шукати</button>
-    </form>`;
+    </form>
+    <label class="only-favorites">
+      <input type="checkbox" id="only-favorites" ${state.onlyFavorites ? 'checked' : ''}>
+      Лише обрані
+    </label>`;
 
   let content = '';
 
@@ -43,20 +70,35 @@ function render() {
   } else if (state.status === 'empty') {
     content = '<p class="empty">Нічого не знайдено</p>';
   } else {
-    const cards = state.characters
-      .map(
-        (c) => `
-        <li class="card${c.id === state.selectedId ? ' selected' : ''}" data-id="${c.id}"
+    const visible = state.onlyFavorites
+      ? state.characters.filter((c) => state.favorites.includes(c.id))
+      : state.characters;
+
+    const cards = visible
+      .map((c) => {
+        const isFav = state.favorites.includes(c.id);
+        const classes = ['card'];
+        if (c.id === state.selectedId) classes.push('selected');
+        if (isFav) classes.push('favorite');
+        return `
+        <li class="${classes.join(' ')}" data-id="${c.id}"
             tabindex="0" aria-selected="${c.id === state.selectedId}">
           <img src="${escapeHtml(c.image)}" alt="${escapeHtml(c.name)}" width="150" height="150">
           <h2 class="name">${escapeHtml(c.name)}</h2>
           <p><span class="status">${escapeHtml(c.status)}</span> — <span class="species">${escapeHtml(c.species)}</span></p>
-        </li>`
-      )
+          <button type="button" class="fav" aria-pressed="${isFav}">
+            ${isFav ? '★ В обраних' : '☆ В обрані'}
+          </button>
+        </li>`;
+      })
       .join('');
 
+    const list = visible.length
+      ? `<ul class="list">${cards}</ul>`
+      : '<p class="no-favorites">На цій сторінці немає обраних</p>';
+
     content = `
-      <ul class="list">${cards}</ul>
+      ${list}
       <nav class="pager">
         <button type="button" id="prev" ${state.prev ? '' : 'disabled'}>← Назад</button>
         <span>Сторінка ${state.page} з ${state.pages}</span>
@@ -137,15 +179,35 @@ function selectCard(card) {
 }
 
 app.addEventListener('keydown', (event) => {
+  // Лише коли фокус на самій картці — Enter/пробіл на кнопці .fav мають її натискати
   const card = event.target.closest('.card');
-  if (card && (event.key === 'Enter' || event.key === ' ')) {
+  if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
     selectCard(card);
   }
 });
 
+app.addEventListener('change', (event) => {
+  if (event.target.id === 'only-favorites') {
+    state.onlyFavorites = event.target.checked;
+    render();
+    app.querySelector('#only-favorites').focus();
+  }
+});
+
 app.addEventListener('click', (event) => {
   const card = event.target.closest('.card');
+
+  const favButton = event.target.closest('button.fav');
+  if (favButton && card) {
+    const id = Number(card.dataset.id);
+    toggleFavorite(id);
+    render();
+    // Повертаємо фокус на кнопку, якщо картка лишилась на екрані
+    (app.querySelector(`.card[data-id="${id}"] .fav`) || app.querySelector('#only-favorites')).focus();
+    return;
+  }
+
   if (card) {
     selectCard(card);
     return;
