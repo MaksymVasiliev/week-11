@@ -26,8 +26,8 @@ function escapeHtml(text) {
 // Єдина функція відмальовування
 function render() {
   const form = `
-    <form class="search">
-      <input type="search" name="name" placeholder="Пошук за ім'ям"
+    <form id="search-form" class="search">
+      <input type="search" id="search" name="name" placeholder="Пошук за ім'ям"
              value="${escapeHtml(state.query)}">
       <button type="submit">Шукати</button>
     </form>`;
@@ -107,8 +107,9 @@ async function loadCharacters() {
 
 // Делегування подій: #app перемальовується повністю
 app.addEventListener('submit', (event) => {
+  if (event.target.id !== 'search-form') return;
   event.preventDefault();
-  state.query = event.target.elements.name.value.trim();
+  state.query = app.querySelector('#search').value.trim();
   state.page = 1;
   loadCharacters();
 });
