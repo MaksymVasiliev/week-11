@@ -6,6 +6,8 @@ const state = {
   characters: [],
   page: 1,
   pages: 1,
+  next: null, // info.next — URL наступної сторінки або null
+  prev: null, // info.prev — URL попередньої сторінки або null
   query: '',
   error: '',
   selectedId: null, // id персонажа, обраного для нотатки
@@ -56,31 +58,38 @@ function render() {
     content = `
       <ul class="list">${cards}</ul>
       <nav class="pager">
-        <button type="button" data-action="prev" ${state.page <= 1 ? 'disabled' : ''}>← Назад</button>
+        <button type="button" id="prev" ${state.prev ? '' : 'disabled'}>← Назад</button>
         <span>Сторінка ${state.page} з ${state.pages}</span>
-        <button type="button" data-action="next" ${state.page >= state.pages ? 'disabled' : ''}>Далі →</button>
+        <button type="button" id="next" ${state.next ? '' : 'disabled'}>Далі →</button>
       </nav>`;
   }
 
   app.innerHTML = form + content;
 }
 
-async function loadCharacters() {
+// url — готове посилання з info.next / info.prev; без нього — перша сторінка пошуку
+async function loadCharacters(url) {
   const id = ++state.requestId;
   state.status = 'loading';
   render();
 
-  const params = new URLSearchParams({ page: state.page });
-  if (state.query) params.set('name', state.query);
+  if (!url) {
+    const params = new URLSearchParams({ page: 1 });
+    if (state.query) params.set('name', state.query);
+    url = `${API_URL}?${params}`;
+  }
 
   try {
-    const response = await fetch(`${API_URL}?${params}`);
+    const response = await fetch(url);
     if (id !== state.requestId) return; // прийшла відповідь на застарілий запит
 
     // 404 на пошук — це «нічого не знайдено», а не помилка
     if (response.status === 404 && state.query) {
       state.characters = [];
       state.pages = 1;
+      state.page = 1;
+      state.next = null;
+      state.prev = null;
       state.status = 'empty';
       render();
       return;
@@ -95,6 +104,9 @@ async function loadCharacters() {
 
     state.characters = data.results;
     state.pages = data.info.pages;
+    state.next = data.info.next;
+    state.prev = data.info.prev;
+    state.page = Number(new URL(url).searchParams.get('page')) || 1;
     state.status = 'ok';
   } catch (err) {
     if (id !== state.requestId) return;
@@ -139,13 +151,11 @@ app.addEventListener('click', (event) => {
     return;
   }
 
-  const action = event.target.dataset.action;
-  if (action === 'prev' && state.page > 1) {
-    state.page--;
-    loadCharacters();
-  } else if (action === 'next' && state.page < state.pages) {
-    state.page++;
-    loadCharacters();
+  const button = event.target.closest('button');
+  if (button?.id === 'prev' && state.prev) {
+    loadCharacters(state.prev);
+  } else if (button?.id === 'next' && state.next) {
+    loadCharacters(state.next);
   }
 });
 
