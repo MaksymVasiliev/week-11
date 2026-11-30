@@ -14,6 +14,9 @@ const state = {
   requestId: 0, // захист від «гонки» запитів
   favorites: loadFavorites(), // масив id обраних персонажів
   onlyFavorites: false, // показувати лише обрані з поточної сторінки
+  notes: loadNotes(), // { id: текст }
+  noteDraft: '', // незбережений текст у формі нотатки
+  noteError: '', // помилка валідації форми нотатки
 };
 
 const app = document.getElementById('app');
@@ -37,6 +40,20 @@ function toggleFavorite(id) {
     ? state.favorites.filter((favId) => favId !== id)
     : [...state.favorites, id];
   saveFavorites();
+}
+
+// Нотатки зберігаються в localStorage під ключем notes як об'єкт { id: текст }
+function loadNotes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('notes'));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveNotes() {
+  localStorage.setItem('notes', JSON.stringify(state.notes));
 }
 
 function escapeHtml(text) {
@@ -86,6 +103,7 @@ function render() {
           <img src="${escapeHtml(c.image)}" alt="${escapeHtml(c.name)}" width="150" height="150">
           <h2 class="name">${escapeHtml(c.name)}</h2>
           <p><span class="status">${escapeHtml(c.status)}</span> — <span class="species">${escapeHtml(c.species)}</span></p>
+          ${state.notes[c.id] ? `<p class="note">${escapeHtml(state.notes[c.id])}</p>` : ''}
           <button type="button" class="fav" aria-pressed="${isFav}">
             ${isFav ? '★ В обраних' : '☆ В обрані'}
           </button>
@@ -98,6 +116,7 @@ function render() {
       : '<p class="no-favorites">На цій сторінці немає обраних</p>';
 
     content = `
+      ${renderNoteForm()}
       ${list}
       <nav class="pager">
         <button type="button" id="prev" ${state.prev ? '' : 'disabled'}>← Назад</button>
@@ -107,6 +126,24 @@ function render() {
   }
 
   app.innerHTML = form + content;
+}
+
+// Форма нотатки для обраної (selected) картки
+function renderNoteForm() {
+  if (state.selectedId === null) {
+    return '<p class="note-hint">Оберіть картку, щоб додати нотатку</p>';
+  }
+
+  const character = state.characters.find((c) => c.id === state.selectedId);
+  const title = character ? character.name : `#${state.selectedId}`;
+
+  return `
+    <form id="note-form" class="note-form">
+      <label for="note">Нотатка для: <strong>${escapeHtml(title)}</strong></label>
+      <textarea id="note" name="note" rows="2">${escapeHtml(state.noteDraft)}</textarea>
+      <button type="submit">Зберегти</button>
+      ${state.noteError ? `<p class="error">${escapeHtml(state.noteError)}</p>` : ''}
+    </form>`;
 }
 
 // url — готове посилання з info.next / info.prev; без нього — перша сторінка пошуку
@@ -161,6 +198,11 @@ async function loadCharacters(url) {
 
 // Делегування подій: #app перемальовується повністю
 app.addEventListener('submit', (event) => {
+  if (event.target.id === 'note-form') {
+    event.preventDefault();
+    saveNote(event.target.elements.note.value);
+    return;
+  }
   if (event.target.id !== 'search-form') return;
   event.preventDefault();
   state.query = app.querySelector('#search').value.trim();
@@ -168,15 +210,42 @@ app.addEventListener('submit', (event) => {
   loadCharacters();
 });
 
+function saveNote(value) {
+  const text = value.trim();
+  if (!text) {
+    state.noteDraft = value;
+    state.noteError = 'Введіть нотатку';
+    render();
+    app.querySelector('#note').focus();
+    return;
+  }
+
+  state.notes[state.selectedId] = text;
+  saveNotes();
+  state.noteDraft = text;
+  state.noteError = '';
+  render();
+  app.querySelector('#note').focus();
+}
+
 // Обрати картку для нотатки (клас selected)
 function selectCard(card) {
-  state.selectedId = Number(card.dataset.id);
-  app.querySelectorAll('.card').forEach((el) => {
-    const isSelected = el === card;
-    el.classList.toggle('selected', isSelected);
-    el.setAttribute('aria-selected', isSelected);
-  });
+  const id = Number(card.dataset.id);
+  if (id !== state.selectedId) {
+    state.selectedId = id;
+    state.noteDraft = state.notes[id] || '';
+    state.noteError = '';
+  }
+  render();
+  app.querySelector(`.card[data-id="${id}"]`)?.focus();
 }
+
+// Зберігаємо чернетку, щоб перемальовування не стирало введений текст
+app.addEventListener('input', (event) => {
+  if (event.target.id === 'note') {
+    state.noteDraft = event.target.value;
+  }
+});
 
 app.addEventListener('keydown', (event) => {
   // Лише коли фокус на самій картці — Enter/пробіл на кнопці .fav мають її натискати
